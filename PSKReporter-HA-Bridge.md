@@ -1,5 +1,3 @@
-# PSKReporter HA Bridge
-
 Welcome to the PSKReporter HA Bridge wiki!
 
 ## Quick Links

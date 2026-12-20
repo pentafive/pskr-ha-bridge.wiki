@@ -22,21 +22,39 @@ logger:
 
 ### Feed Health Shows Unhealthy
 
-**Symptoms:** `binary_sensor.feed_health` is OFF, sensors show stale data.
+**Symptoms:** `binary_sensor.pskreporter_{callsign}_feed_health` is OFF, sensors show stale data.
+
+**v2.2.0 Update:** Activity-aware thresholds significantly reduce false alarms:
+- **Personal monitors:** 300-second threshold (5 minutes) - appropriate for sparse amateur radio activity
+- **Global monitors:** 60-second threshold - high message volume expected
+
+**Feed Status States (check `sensor.pskreporter_{callsign}_feed_status`):**
+| State | Meaning | Action |
+|-------|---------|--------|
+| Healthy | Data flowing normally | None needed |
+| Low Activity | 180-300s since last message | Normal during low propagation |
+| Stale | No data beyond threshold | Check connection/activity |
+| Disconnected | MQTT connection lost | Check network/firewall |
 
 **Possible Causes:**
 
 | Cause | Solution |
 |-------|----------|
 | No station activity | Normal if you're not transmitting/receiving |
+| Poor propagation | Low Activity status is expected - not an error |
 | Network issue | Check internet connectivity |
-| PSKReporter down | Check [status.pskreporter.info](https://pskreporter.info/) |
-| Firewall blocking | Allow outbound WSS to port 1886 |
+| PSKReporter down | Check [pskreporter.info](https://pskreporter.info/) |
+| Firewall blocking | Allow outbound to port 1886 (or configured port) |
 
 **Diagnostic Steps:**
-1. Check `sensor.*_message_rate` - should be > 0 msg/min when active
-2. Check `sensor.*_connection_status` - should show "Connected"
-3. Check `sensor.*_feed_latency` - time since last message
+1. Check `sensor.pskreporter_{callsign}_feed_status` - shows granular status with reason
+2. Check `sensor.pskreporter_{callsign}_message_rate` - should be > 0 msg/min when active
+3. Check `sensor.pskreporter_{callsign}_connection_status` - should show "Connected"
+4. Check connection_status attributes for `transport_mode` and `transport_port`
+
+**Entity ID Pattern:**
+- Personal: `sensor.pskreporter_{callsign}_{sensor_name}` (e.g., `sensor.pskreporter_w1abc_feed_status`)
+- Global: `sensor.pskreporter_global_monitor_{sensor_name}` (e.g., `sensor.pskreporter_global_monitor_feed_status`)
 
 ### Connection Status Shows Disconnected
 
@@ -44,17 +62,31 @@ logger:
 
 **Solutions:**
 
-1. **Check network connectivity**
+1. **Try a different transport mode** (v2.2.0+)
+   - Go to Settings > Devices & Services > PSKReporter > Configure
+   - Change "Connection Transport" to a different option
+   - Options: WebSocket+TLS (1886), TCP+TLS (1884), WebSocket (1885), TCP (1883)
+
+2. **Check network connectivity**
    ```bash
-   # Test from HA host
+   # Test WebSocket+TLS (default)
    curl -v https://mqtt.pskreporter.info:1886
+
+   # Test TCP+TLS
+   openssl s_client -connect mqtt.pskreporter.info:1884
    ```
 
-2. **Verify firewall rules** - Allow outbound TCP 1886 (WebSocket TLS)
+3. **Verify firewall rules**
+   | Transport | Port | Protocol |
+   |-----------|------|----------|
+   | WebSocket+TLS | 1886 | TCP outbound |
+   | TCP+TLS | 1884 | TCP outbound |
+   | WebSocket | 1885 | TCP outbound |
+   | TCP plain | 1883 | TCP outbound |
 
-3. **Check for IP blocks** - PSKReporter may rate-limit aggressive connections
+4. **Check for IP blocks** - PSKReporter may rate-limit aggressive connections
 
-4. **Review reconnect count** - If high, check for network instability
+5. **Review reconnect count** - If high, check for network instability
 
 ### Global Monitor Not Receiving Data
 
@@ -74,13 +106,13 @@ logger:
 2. **Increase Sample Rate** - Higher sample rate = less processing
 3. **Reduce stats window** - Fewer spots stored (default: 15 min)
 
-## HACS Specific Issues
+## Installation Issues
 
 ### Integration Not Found After Install
 
 1. Fully restart Home Assistant (not just reload)
 2. Clear browser cache
-3. Check HACS download completed successfully
+3. Check that PSKReporter HA Bridge is listed as installed under Settings > Marketplace (HACS on Home Assistant older than 2026.11)
 
 ### "Custom Repository" Error
 
@@ -92,8 +124,8 @@ logger:
 
 | Error | Cause | Solution |
 |-------|-------|----------|
-| brands | Brand not in HA brands repo | Wait for PR merge or use without |
-| topics | Missing repo topics | Already fixed in v2.0.0 |
+| brands | Brand not in HA brands repo | Fixed - PR #8971 merged |
+| topics | Missing repo topics | Fixed in v2.0.0 |
 
 ## Docker Specific Issues
 
@@ -170,5 +202,6 @@ DEBUG_MODE=True
 ## PSKReporter Status
 
 - **Website**: [pskreporter.info](https://pskreporter.info/)
-- **MQTT Feed**: [mqtt.pskreporter.info](https://mqtt.pskreporter.info/)
-- **Status Page**: Check for any announced outages
+- **MQTT Feed**: [mqtt.pskreporter.info](https://www.mqtt.pskreporter.info/)
+- **Service status**: [mqtt.pskreporter.info/status.html](https://www.mqtt.pskreporter.info/status.html) shows each stage of the feed for the last 24 hours. If it shows a fault, the cause is upstream and nothing on your side needs changing.
+- **Outage reports and questions about the feed**: the [pskr-mqtt mailing list](https://groups.io/g/pskr-mqtt/)
